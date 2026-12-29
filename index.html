@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全球風帶與三胞環流 (Global Wind Patterns & Atmospheric Circulation)</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts (Noto Sans TC 與 Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --wind-speed-mult: 1;
+      --anim-state: running;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background: radial-gradient(circle at 30% 18%, #0f172a 0%, #050a18 58%, #02040a 100%);
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+
+    /* 深空柔和星光背景 */
+    .stars-bg {
+      background-image:
+        radial-gradient(1.5px 1.5px at 24px 36px, rgba(255,255,255,0.68), rgba(0,0,0,0)),
+        radial-gradient(1px 1px at 96px 148px, rgba(186,230,253,0.45), rgba(0,0,0,0)),
+        radial-gradient(2px 2px at 188px 82px, rgba(147,197,253,0.52), rgba(0,0,0,0)),
+        radial-gradient(1px 1px at 292px 218px, rgba(255,255,255,0.5), rgba(0,0,0,0)),
+        radial-gradient(1.5px 1.5px at 368px 64px, rgba(255,255,255,0.35), rgba(0,0,0,0)),
+        radial-gradient(1px 1px at 140px 260px, rgba(254,240,138,0.3), rgba(0,0,0,0));
+      background-repeat: repeat;
+      background-size: 420px 320px;
+    }
+
+    /* 玻璃擬態卡片 */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    /* 垂直環流圈流動動畫 */
+    @keyframes flowSlow {
+      from { stroke-dashoffset: 48; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    .cell-warm-stream {
+      stroke-dasharray: 14 10;
+      animation: flowSlow calc(1.45s / var(--wind-speed-mult)) linear infinite;
+      animation-play-state: var(--anim-state);
+    }
+
+    .cell-cold-stream {
+      stroke-dasharray: 14 10;
+      animation: flowSlow calc(1.55s / var(--wind-speed-mult)) linear infinite;
+      animation-play-state: var(--anim-state);
+    }
+
+    /* 圖層過渡動畫 */
+    .wind-layer, .label-layer {
+      transition: opacity 0.42s ease, filter 0.42s ease;
+    }
+
+    .wind-hidden { opacity: 0; pointer-events: none; }
+    .wind-dimmed { opacity: 0.15; }
+    .wind-visible { opacity: 1; }
+    .label-hidden { opacity: 0 !important; pointer-events: none; }
+
+    /* 階段按鈕發光狀態 */
+    .stage-btn.active {
+      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+      color: #ffffff;
+      border-color: #60a5fa;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+  </style>
+</head>
+<body class="min-h-screen stars-bg flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="w-full border-b border-slate-800/80 bg-slate-950/65 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-wide text-white leading-tight">全球風帶與三胞環流</h1>
+          <p class="text-xs text-sky-300/80">Global Wind Patterns &amp; Atmospheric Circulation · NASA 衛星實景底圖</p>
+        </div>
+      </div>
+
+      <!-- 頂部輔助按鈕 (licence / credits) -->
+      <div class="flex items-center gap-2">
+        <button id="btn-licence" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-sky-500/60 hover:bg-slate-800 transition cursor-pointer">
+          授權說明
+        </button>
+        <button id="btn-credits" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-sky-500/60 hover:bg-slate-800 transition cursor-pointer">
+          製作資訊
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row gap-5 items-stretch">
+
+    <!-- 左側/中央：真實衛星地球儀 + 三胞環流 SVG + Canvas 粒子流 -->
+    <section class="flex-1 flex flex-col glass-panel rounded-2xl shadow-2xl overflow-hidden relative">
+      <!-- 頂部狀態與圖例列 -->
+      <div class="px-4 py-2.5 border-b border-slate-800/80 bg-slate-950/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="stage-badge" class="font-semibold text-sky-300">目前階段：總覽 (init)</span>
+          <span id="coriolis-badge" class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[10px] font-medium">
+            科氏力：開啟
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-slate-400">
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded-full bg-orange-500 inline-block"></span>暖氣流上升 / 高空流</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded-full bg-sky-400 inline-block"></span>冷氣流下沉</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded-full bg-amber-400 inline-block"></span>信風</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded-full bg-emerald-400 inline-block"></span>盛行西風</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded-full bg-cyan-300 inline-block"></span>極地東風</span>
+        </div>
+      </div>
+
+      <!-- 畫布舞台：底層 Canvas 衛星地球儀 + 中層 SVG 三胞環流剖面與標籤 + 頂層 Canvas 風帶粒子流 -->
+      <div id="stage-container" class="flex-1 flex items-center justify-center p-2 sm:p-3 relative min-h-[390px] sm:min-h-[500px] select-none overflow-hidden">
+        <div id="globe-drag-area" class="relative w-full max-w-[860px] cursor-grab active:cursor-grabbing overflow-hidden rounded-xl" style="aspect-ratio: 860 / 580; touch-action: none;">
+          <!-- 底層 Canvas：NASA Blue Marble 2002 衛星地圖 + 3D 球面陰影 + 大氣藍暈 + 經緯線 -->
+          <canvas id="globeCanvas" width="860" height="580" class="absolute inset-0 w-full h-full block"></canvas>
+
+          <!-- 中層 SVG：垂直三胞環流剖面箭頭與文字標籤 -->
+          <svg id="scene" viewBox="0 0 860 580" class="absolute inset-0 w-full h-full block pointer-events-none" role="img" aria-label="全球風帶與三胞環流互動圖層">
+            <defs>
+              <!-- 箭頭標記 (放大更清晰) -->
+              <marker id="arrowWarm" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.8" markerHeight="6.8" orient="auto-start-reverse">
+                <path d="M 0 0.8 L 9.2 5 L 0 9.2 L 2 5 z" fill="#fb923c" />
+              </marker>
+              <marker id="arrowCold" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.8" markerHeight="6.8" orient="auto-start-reverse">
+                <path d="M 0 0.8 L 9.2 5 L 0 9.2 L 2 5 z" fill="#38bdf8" />
+              </marker>
+              <!-- 哈德利環流專用放大箭頭 -->
+              <marker id="arrowWarmHadley" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="8.5" markerHeight="8.5" orient="auto-start-reverse">
+                <path d="M 0 0.5 L 9.6 5 L 0 9.5 L 2.2 5 z" fill="#fb923c" />
+              </marker>
+              <marker id="arrowColdHadley" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="8.5" markerHeight="8.5" orient="auto-start-reverse">
+                <path d="M 0 0.5 L 9.6 5 L 0 9.5 L 2.2 5 z" fill="#38bdf8" />
+              </marker>
+              <marker id="arrowYellow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.2 L 8.8 5 L 0 8.8 z" fill="#fde047" />
+              </marker>
+            </defs>
+
+            <!-- 地球自轉方向指標 (Ani_3 / Ani_4 強調) -->
+            <g id="RotationIndicator" class="wind-layer wind-hidden" fill="none">
+              <path d="M 275 316 Q 430 344 585 316" stroke="#fde047" stroke-width="2.4" stroke-dasharray="6 5" marker-end="url(#arrowYellow)" opacity="0.85" />
+              <rect x="378" y="314" width="104" height="19" rx="6" fill="#020617" fill-opacity="0.82" stroke="#fde047" stroke-width="0.9" />
+              <text x="430" y="327" fill="#fef08a" font-size="10.5" font-weight="700" text-anchor="middle">地球自轉 (西 → 東)</text>
+            </g>
+
+            <!-- ==================== 三胞環流垂直剖面圈 (球體左右兩側：完整閉合迴路) ==================== -->
+            <!-- 1. Hadley Cell (0°–30°) -->
+            <g id="CellHadley" class="wind-layer wind-visible" fill="none" stroke-linecap="round">
+              <!-- 右側北半球：赤道上升 → 高空向北 → 30°N下沉 → 近地面緊貼球面回赤道 -->
+              <path class="cell-warm-stream" d="M 638 286 C 686 282, 704 248, 692 206 C 684 184, 656 178, 616 184" stroke="#f97316" stroke-width="4.6" marker-end="url(#arrowWarmHadley)" />
+              <path class="cell-cold-stream" d="M 612 191 C 628 220, 636 254, 635 286" stroke="#38bdf8" stroke-width="4.0" marker-end="url(#arrowColdHadley)" opacity="1" />
+              <!-- 右側南半球 -->
+              <path class="cell-warm-stream" d="M 638 294 C 686 298, 704 332, 692 374 C 684 396, 656 402, 616 396" stroke="#f97316" stroke-width="4.6" marker-end="url(#arrowWarmHadley)" />
+              <path class="cell-cold-stream" d="M 612 389 C 628 360, 636 326, 635 294" stroke="#38bdf8" stroke-width="4.0" marker-end="url(#arrowColdHadley)" opacity="1" />
+
+              <!-- 左側北半球 (完整對稱剖面) -->
+              <path class="cell-warm-stream" d="M 222 286 C 174 282, 156 248, 168 206 C 176 184, 204 178, 244 184" stroke="#f97316" stroke-width="4.6" marker-end="url(#arrowWarmHadley)" />
+              <path class="cell-cold-stream" d="M 248 191 C 232 220, 224 254, 225 286" stroke="#38bdf8" stroke-width="4.0" marker-end="url(#arrowColdHadley)" opacity="1" />
+              <!-- 左側南半球 -->
+              <path class="cell-warm-stream" d="M 222 294 C 174 298, 156 332, 168 374 C 176 396, 204 402, 244 396" stroke="#f97316" stroke-width="4.6" marker-end="url(#arrowWarmHadley)" />
+              <path class="cell-cold-stream" d="M 248 389 C 232 360, 224 326, 225 294" stroke="#38bdf8" stroke-width="4.0" marker-end="url(#arrowColdHadley)" opacity="1" />
+
+              <!-- 赤道上升指標 / 30°下沉指標 (左右對稱，加粗放大) -->
+              <line x1="636" y1="290" x2="688" y2="290" stroke="#fb923c" stroke-width="4.4" marker-end="url(#arrowWarmHadley)" />
+              <line x1="224" y1="290" x2="172" y2="290" stroke="#fb923c" stroke-width="4.4" marker-end="url(#arrowWarmHadley)" />
+              <line x1="664" y1="184" x2="616" y2="188" stroke="#38bdf8" stroke-width="4.0" marker-end="url(#arrowColdHadley)" />
+              <line x1="664" y1="396" x2="616" y2="392" stroke="#38bdf8" stroke-width="4.0" marker-end="url(#arrowColdHadley)" />
+              <line x1="196" y1="184" x2="244" y2="188" stroke="#38bdf8" stroke-width="4.0" marker-end="url(#arrowColdHadley)" />
+              <line x1="196" y1="396" x2="244" y2="392" stroke="#38bdf8" stroke-width="4.0" marker-end="url(#arrowColdHadley)" />
+            </g>
+
+            <!-- 2. Ferrel Cell (30°–60°) -->
+            <g id="CellFerrel" class="wind-layer wind-visible" fill="none" stroke-linecap="round">
+              <!-- 右側北半球：60°極鋒面暖空氣抬升 → 高空向南 → 30°下沉 → 近地面緊貼球面回60° -->
+              <path class="cell-warm-stream" d="M 540 112 C 582 106, 624 118, 634 150 C 640 166, 632 178, 616 182" stroke="#f97316" stroke-width="3.4" marker-end="url(#arrowWarm)" />
+              <path class="cell-cold-stream" d="M 606 183 C 592 154, 566 130, 537 114" stroke="#38bdf8" stroke-width="2.9" marker-end="url(#arrowCold)" opacity="0.95" />
+              <!-- 右側南半球 -->
+              <path class="cell-warm-stream" d="M 540 468 C 582 474, 624 462, 634 430 C 640 414, 632 402, 616 398" stroke="#f97316" stroke-width="3.4" marker-end="url(#arrowWarm)" />
+              <path class="cell-cold-stream" d="M 606 397 C 592 426, 566 450, 537 466" stroke="#38bdf8" stroke-width="2.9" marker-end="url(#arrowCold)" opacity="0.95" />
+              <!-- 左側北半球 -->
+              <path class="cell-warm-stream" d="M 320 112 C 278 106, 236 118, 226 150 C 220 166, 228 178, 244 182" stroke="#f97316" stroke-width="3.4" marker-end="url(#arrowWarm)" />
+              <path class="cell-cold-stream" d="M 254 183 C 268 154, 294 130, 323 114" stroke="#38bdf8" stroke-width="2.9" marker-end="url(#arrowCold)" opacity="0.95" />
+              <!-- 左側南半球 -->
+              <path class="cell-warm-stream" d="M 320 468 C 278 474, 236 462, 226 430 C 220 414, 228 402, 244 398" stroke="#f97316" stroke-width="3.4" marker-end="url(#arrowWarm)" />
+              <path class="cell-cold-stream" d="M 254 397 C 268 426, 294 450, 323 466" stroke="#38bdf8" stroke-width="2.9" marker-end="url(#arrowCold)" opacity="0.95" />
+
+              <!-- 60° 極鋒面抬升箭頭 (左右對稱) -->
+              <line x1="538" y1="112" x2="578" y2="92" stroke="#f97316" stroke-width="3.1" marker-end="url(#arrowWarm)" />
+              <line x1="538" y1="468" x2="578" y2="488" stroke="#f97316" stroke-width="3.1" marker-end="url(#arrowWarm)" />
+              <line x1="322" y1="112" x2="282" y2="92" stroke="#f97316" stroke-width="3.1" marker-end="url(#arrowWarm)" />
+              <line x1="322" y1="468" x2="282" y2="488" stroke="#f97316" stroke-width="3.1" marker-end="url(#arrowWarm)" />
+            </g>
+
+            <!-- 3. Polar Cell (60°–90°) -->
+            <g id="CellPolar" class="wind-layer wind-visible" fill="none" stroke-linecap="round">
+              <!-- 右側北半球：60°N上升 → 高空向北極 → 北極下沉 → 近地面緊貼球面回60°N -->
+              <path class="cell-warm-stream" d="M 538 106 C 556 76, 514 48, 434 50" stroke="#f97316" stroke-width="3.2" marker-end="url(#arrowWarm)" />
+              <path class="cell-cold-stream" d="M 434 83 C 470 84, 508 94, 534 111" stroke="#38bdf8" stroke-width="3.3" marker-end="url(#arrowCold)" />
+              <!-- 右側南半球：60°S上升 → 高空向南極 → 南極下沉 → 近地面緊貼球面回60°S -->
+              <path class="cell-warm-stream" d="M 538 474 C 556 504, 514 532, 434 530" stroke="#f97316" stroke-width="3.2" marker-end="url(#arrowWarm)" />
+              <path class="cell-cold-stream" d="M 434 497 C 470 496, 508 486, 534 469" stroke="#38bdf8" stroke-width="3.3" marker-end="url(#arrowCold)" />
+              <!-- 左側北半球：60°N上升 → 高空向北極 → 北極下沉 → 近地面緊貼球面回60°N -->
+              <path class="cell-warm-stream" d="M 322 106 C 304 76, 346 48, 426 50" stroke="#f97316" stroke-width="3.2" marker-end="url(#arrowWarm)" />
+              <path class="cell-cold-stream" d="M 426 83 C 390 84, 352 94, 326 111" stroke="#38bdf8" stroke-width="3.3" marker-end="url(#arrowCold)" />
+              <!-- 左側南半球：60°S上升 → 高空向南極 → 南極下沉 → 近地面緊貼球面回60°S -->
+              <path class="cell-warm-stream" d="M 322 474 C 304 504, 346 532, 426 530" stroke="#f97316" stroke-width="3.2" marker-end="url(#arrowWarm)" />
+              <path class="cell-cold-stream" d="M 426 497 C 390 496, 352 486, 326 469" stroke="#38bdf8" stroke-width="3.3" marker-end="url(#arrowCold)" />
+
+              <!-- 兩極冷高壓下沉指標 -->
+              <line x1="430" y1="48" x2="430" y2="82" stroke="#38bdf8" stroke-width="3.4" marker-end="url(#arrowCold)" />
+              <line x1="430" y1="532" x2="430" y2="498" stroke="#38bdf8" stroke-width="3.4" marker-end="url(#arrowCold)" />
+            </g>
+
+            <!-- ==================== Labels_World (緯度與氣壓帶標籤) ==================== -->
+            <g id="Labels_World" class="label-layer" font-size="11.5" font-weight="600">
+              <text x="430" y="38" fill="#93c5fd" text-anchor="middle">90°N 北極高壓帶 (H · 冷空氣下沉)</text>
+              <text x="150" y="112" fill="#93c5fd" text-anchor="end">60°N</text>
+              <text x="150" y="127" fill="#60a5fa" font-size="10" text-anchor="end">副極地低壓帶 (極鋒面 · L)</text>
+
+              <text x="150" y="188" fill="#fde68a" text-anchor="end">30°N</text>
+              <text x="150" y="203" fill="#fbbf24" font-size="10" text-anchor="end">副熱帶高壓帶 (H · 下沉)</text>
+
+              <text x="150" y="288" fill="#fdba74" text-anchor="end">0° 赤道</text>
+              <text x="150" y="303" fill="#f97316" font-size="10" text-anchor="end">低壓帶 (ITCZ · 暖空氣上升)</text>
+
+              <text x="150" y="394" fill="#fde68a" text-anchor="end">30°S</text>
+              <text x="150" y="409" fill="#fbbf24" font-size="10" text-anchor="end">副熱帶高壓帶 (H · 下沉)</text>
+
+              <text x="150" y="468" fill="#93c5fd" text-anchor="end">60°S</text>
+              <text x="150" y="483" fill="#60a5fa" font-size="10" text-anchor="end">副極地低壓帶 (極鋒面 · L)</text>
+
+              <text x="430" y="548" fill="#93c5fd" text-anchor="middle">90°S 南極高壓帶 (H · 冷空氣下沉)</text>
+            </g>
+
+            <!-- ==================== LabelsA1 (哈德利環流 / 信風標籤) ==================== -->
+            <g id="LabelsA1" class="label-layer wind-layer wind-visible" font-size="11" font-weight="700">
+              <rect x="366" y="232" width="128" height="20" rx="6" fill="#020617" fill-opacity="0.78" stroke="#fbbf24" stroke-width="1" />
+              <text x="430" y="246" fill="#fde68a" text-anchor="middle">東北信風 (NE Trades)</text>
+
+              <rect x="366" y="336" width="128" height="20" rx="6" fill="#020617" fill-opacity="0.78" stroke="#fbbf24" stroke-width="1" />
+              <text x="430" y="350" fill="#fde68a" text-anchor="middle">東南信風 (SE Trades)</text>
+
+              <text x="696" y="236" fill="#fdba74" font-size="11">哈德利環流</text>
+              <text x="696" y="250" fill="#f97316" font-size="9.5" font-weight="500">Hadley Cell</text>
+              <text x="696" y="340" fill="#fdba74" font-size="11">哈德利環流</text>
+              <text x="696" y="354" fill="#f97316" font-size="9.5" font-weight="500">Hadley Cell</text>
+            </g>
+
+            <!-- ==================== LabelsA2 (費雷爾與極地環流 / 西風標籤) ==================== -->
+            <g id="LabelsA2" class="label-layer wind-layer wind-visible" font-size="11" font-weight="700">
+              <rect x="362" y="146" width="136" height="20" rx="6" fill="#020617" fill-opacity="0.78" stroke="#34d399" stroke-width="1" />
+              <text x="430" y="160" fill="#6ee7b7" text-anchor="middle">盛行西風 (Westerlies)</text>
+
+              <rect x="362" y="422" width="136" height="20" rx="6" fill="#020617" fill-opacity="0.78" stroke="#34d399" stroke-width="1" />
+              <text x="430" y="436" fill="#6ee7b7" text-anchor="middle">盛行西風 (Westerlies)</text>
+
+              <text x="640" y="142" fill="#6ee7b7" font-size="11">費雷爾環流</text>
+              <text x="640" y="156" fill="#34d399" font-size="9.5" font-weight="500">Ferrel Cell</text>
+              <text x="640" y="436" fill="#6ee7b7" font-size="11">費雷爾環流</text>
+              <text x="640" y="450" fill="#34d399" font-size="9.5" font-weight="500">Ferrel Cell</text>
+            </g>
+
+            <!-- ==================== LabelsA3 (極地東風標籤) ==================== -->
+            <g id="LabelsA3" class="label-layer wind-layer wind-visible" font-size="10.5" font-weight="700">
+              <rect x="372" y="90" width="116" height="19" rx="6" fill="#020617" fill-opacity="0.82" stroke="#67e8f9" stroke-width="1" />
+              <text x="430" y="103" fill="#a5f3fc" text-anchor="middle">極地東風 (Easterlies)</text>
+
+              <rect x="372" y="472" width="116" height="19" rx="6" fill="#020617" fill-opacity="0.82" stroke="#67e8f9" stroke-width="1" />
+              <text x="430" y="485" fill="#a5f3fc" text-anchor="middle">極地東風 (Easterlies)</text>
+
+              <text x="556" y="72" fill="#93c5fd" font-size="10.5">極地環流 (Polar Cell)</text>
+              <text x="556" y="514" fill="#93c5fd" font-size="10.5">極地環流 (Polar Cell)</text>
+            </g>
+
+            <!-- ==================== LabelsA4 (垂直氣流機制文字標記) ==================== -->
+            <g id="LabelsA4" class="label-layer wind-layer wind-visible" font-size="10" font-weight="600">
+              <text x="688" y="294" fill="#fdba74">ITCZ 對流上升</text>
+              <text x="656" y="190" fill="#bae6fd">冷乾下沉</text>
+              <text x="656" y="398" fill="#bae6fd">冷乾下沉</text>
+            </g>
+          </svg>
+
+          <!-- 頂層 Canvas：即時弧形風帶粒子流系統 -->
+          <canvas id="windCanvas" width="860" height="580" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+        </div>
+
+        <!-- 隱藏彩蛋：E_version (按住 Shift 顯示) -->
+        <div id="E_version" class="hidden absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-slate-950/90 border border-sky-500/60 text-[11px] font-mono text-sky-300 shadow-lg">
+          E_version · v3.0 (NASA Blue Marble Edition · Shift Held)
+        </div>
+      </div>
+
+      <!-- 底部階段切換與控制面板 -->
+      <div class="p-3 sm:p-4 border-t border-slate-800/90 bg-slate-950/70 flex flex-col gap-3">
+        <!-- 視角、縮放與經度控制列 -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/70">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] text-slate-400 font-medium">地球視角：</span>
+            <button id="btn-view-atlantic" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-sky-500/60 bg-sky-500/20 text-sky-200 hover:bg-sky-500/30 transition cursor-pointer">
+              大西洋 (歐/非/美)
+            </button>
+            <button id="btn-view-pacific" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-900/80 text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+              太平洋與亞洲
+            </button>
+            <div class="flex items-center gap-1 ml-1 bg-slate-900/80 border border-slate-700/80 rounded-lg p-0.5">
+              <button id="btn-zoom-out" title="縮小 (Zoom Out)" class="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-700 text-slate-300 hover:text-white text-sm font-bold cursor-pointer">−</button>
+              <span id="zoom-val" class="text-[11px] font-mono text-sky-300 w-10 text-center">100%</span>
+              <button id="btn-zoom-in" title="放大 (Zoom In)" class="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-700 text-slate-300 hover:text-white text-sm font-bold cursor-pointer">+</button>
+              <button id="btn-zoom-reset" title="重設視角與縮放" class="px-1.5 h-6 flex items-center justify-center rounded hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] cursor-pointer">↺</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 bg-slate-900/80 border border-slate-700/80 rounded-lg px-2.5 py-1">
+            <label for="lon-slider" class="text-[11px] text-slate-400">旋轉經度</label>
+            <input id="lon-slider" type="range" min="-180" max="180" step="1" value="-20" class="w-24 sm:w-32 accent-sky-400 cursor-pointer" />
+            <span id="lon-val" class="text-[11px] font-mono text-sky-300 w-10 text-right">20°W</span>
+          </div>
+        </div>
+
+        <!-- 步驟按鈕列 (init, Ani_1 ~ Ani_4) -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <button data-stage="init" class="stage-btn active px-2 py-2 rounded-xl border border-slate-700 bg-slate-900/80 text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+            總覽 (init)
+          </button>
+          <button data-stage="Ani_1" class="stage-btn px-2 py-2 rounded-xl border border-slate-700 bg-slate-900/80 text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+            1. 哈德利環流
+          </button>
+          <button data-stage="Ani_2" class="stage-btn px-2 py-2 rounded-xl border border-slate-700 bg-slate-900/80 text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+            2. 費雷爾與極地
+          </button>
+          <button data-stage="Ani_3" class="stage-btn px-2 py-2 rounded-xl border border-slate-700 bg-slate-900/80 text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+            3. 科氏力與風帶
+          </button>
+          <button data-stage="Ani_4" class="stage-btn col-span-2 sm:col-span-1 px-2 py-2 rounded-xl border border-slate-700 bg-slate-900/80 text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">
+            4. 完整全球風帶
+          </button>
+        </div>
+
+        <!-- 控制列：播放/暫停、流速滑桿、科氏力開關、標籤開關 -->
+        <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-play-pause" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+              <span id="play-icon">⏸</span>
+              <span id="play-text">暫停動畫</span>
+            </button>
+
+            <div class="flex items-center gap-2 bg-slate-900/80 border border-slate-700/80 rounded-lg px-2.5 py-1">
+              <label for="speed-slider" class="text-[11px] text-slate-400">流速</label>
+              <input id="speed-slider" type="range" min="0.4" max="2.2" step="0.2" value="1" class="w-20 accent-sky-400 cursor-pointer" />
+              <span id="speed-val" class="text-[11px] font-mono text-sky-300 w-7">1.0x</span>
+            </div>
+
+            <!-- 科氏力偏轉 / 假想無自轉對照開關 -->
+            <button id="btn-coriolis" class="px-3 py-1.5 rounded-lg border border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+              <span id="coriolis-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span id="coriolis-text">科氏力：開啟</span>
+            </button>
+          </div>
+
+          <!-- LabelsOnOff 開關 -->
+          <button id="btn-labels-toggle" class="px-3.5 py-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 text-xs font-semibold flex items-center gap-2 transition cursor-pointer">
+            <span id="label-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="label-toggle-text">標籤顯示：開 (L_On)</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：教學原理說明卡 -->
+    <aside class="w-full lg:w-80 xl:w-96 flex flex-col gap-4">
+      <div class="glass-panel rounded-2xl p-5 shadow-xl flex-1 flex flex-col">
+        <div class="flex items-center gap-2 mb-3">
+          <span class="px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[11px] font-semibold border border-sky-500/30" id="info-code">INIT</span>
+          <h2 class="text-base font-bold text-white" id="info-title">全球大氣環流總覽</h2>
+        </div>
+
+        <p class="text-sm text-slate-300 leading-relaxed mb-4" id="info-desc">
+          底圖採用真實 <strong>NASA Blue Marble 2002</strong> 衛星影像。太陽輻射在赤道與兩極分布不均形成垂直<strong>三胞環流</strong>；加上地球由西向東自轉產生的<strong>科氏力</strong>，使地表風向呈現規律的弧線偏轉。
+        </p>
+
+        <div class="space-y-2.5 text-xs text-slate-300 flex-1" id="info-points"></div>
+
+        <!-- 上下階段快捷鍵 -->
+        <div class="mt-5 pt-4 border-t border-slate-800 flex items-center justify-between gap-2">
+          <button id="btn-prev" class="flex-1 py-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer">
+            ← 上一階段
+          </button>
+          <button id="btn-next" class="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition cursor-pointer">
+            下一階段 →
+          </button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Modal: 授權說明 (licence) -->
+  <div id="modal-licence" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-white">授權說明 (Licence)</h3>
+        <button data-close="modal-licence" class="text-slate-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <p class="text-sm text-slate-300 leading-relaxed mb-4">
+        本互動式網頁採用 NASA Blue Marble 2002（Public Domain / Wikimedia Commons）衛星底圖，僅供地球科學教育、課堂示範與個人學習使用。
+      </p>
+      <div class="flex justify-end">
+        <button data-close="modal-licence" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition cursor-pointer">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 製作資訊 (credits) -->
+  <div id="modal-credits" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-white">製作資訊 (Credits)</h3>
+        <button data-close="modal-credits" class="text-slate-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="text-sm text-slate-300 space-y-2 mb-5">
+        <p>• <strong>底圖來源：</strong>NASA Blue Marble 2002 (Wikimedia Commons)</p>
+        <p>• <strong>原始架構：</strong>Global Wind Patterns.swf (ActionScript 2.0)</p>
+        <p>• <strong>技術實作：</strong>HTML5 Canvas 衛星球面投影 + SVG 三胞環流 + 粒子流系統</p>
+        <p>• <strong>保留功能：</strong><span class="font-mono text-xs text-sky-300">init, Ani_1~4, LabelsOnOff, Shift→E_version</span></p>
+      </div>
+      <div class="flex justify-end">
+        <button data-close="modal-credits" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition cursor-pointer">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== 狀態管理 ====================
+    const stages = ['init', 'Ani_1', 'Ani_2', 'Ani_3', 'Ani_4'];
+    let currentStage = 'init';
+    let labelsVisible = true;
+    let isPlaying = true;
+    let speedMult = 1.0;
+    let coriolisEnabled = true;
+    let centerLon = -20; // 預設大西洋視角 (20°W)
+    let centerLat = 0;   // 預設赤道俯仰角 (0°)
+    let zoomLevel = 1.0; // 縮放倍率 (0.7 ~ 2.4)
+
+    const stageData = {
+      init: {
+        code: 'INIT',
+        badge: '目前階段：總覽 (init)',
+        title: '全球大氣環流總覽',
+        desc: '底圖採用真實 <strong>NASA Blue Marble 2002</strong> 衛星影像。太陽輻射在赤道與兩極分布不均形成垂直<strong>三胞環流</strong>；加上地球由西向東自轉產生的<strong>科氏力</strong>，使地表風向呈現規律的弧線偏轉。',
+        points: `
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+            <div class="font-semibold text-sky-300 mb-1">🌍 真實衛星視角操作</div>
+            <ul class="list-disc list-inside space-y-1 text-slate-400">
+              <li>拖曳 <strong>旋轉經度</strong> 或點擊預設按鈕切換「大西洋 / 太平洋與亞洲」</li>
+              <li>觀察真實沙漠（如撒哈拉、澳洲內陸）如何剛好位於 30° 副熱帶下沉帶！</li>
+              <li>按住鍵盤 <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200 font-mono">Shift</kbd> 鍵查看隱藏版本號</li>
+            </ul>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+            <div class="font-semibold text-amber-300 mb-1">🧭 科氏力偏轉口訣</div>
+            <p class="text-slate-400 leading-relaxed">
+              順著風吹去的方向看：<strong>北半球向右偏轉</strong>，<strong>南半球向左偏轉</strong>。
+            </p>
+          </div>
+        `
+      },
+      Ani_1: {
+        code: 'ANI_1',
+        badge: '目前階段：哈德利環流 (Ani_1)',
+        title: '哈德利環流與信風帶 (0°–30°)',
+        desc: '赤道終年受陽光直射，暖空氣強烈對流上升形成<strong>赤道低壓帶 (ITCZ)</strong>，於對流層頂向南北擴散，至 30° 附近冷卻下沉形成<strong>副熱帶高壓帶</strong>。',
+        points: `
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-amber-500/30">
+            <div class="font-semibold text-amber-300 mb-1">🌬️ 水平風帶與科氏力</div>
+            <ul class="list-disc list-inside space-y-1 text-slate-300">
+              <li><strong>北半球：</strong>自 30°N 吹向赤道，向右偏成<strong>東北信風</strong>。</li>
+              <li><strong>南半球：</strong>自 30°S 吹向赤道，向左偏成<strong>東南信風</strong>。</li>
+            </ul>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+            <div class="font-semibold text-slate-200 mb-1">☀️ 衛星地圖對照</div>
+            <p class="text-slate-400">赤道綠意盎然（熱帶雨林）；30° 附近呈現土黃乾燥色調（撒哈拉、阿拉伯與澳洲沙漠）。</p>
+          </div>
+        `
+      },
+      Ani_2: {
+        code: 'ANI_2',
+        badge: '目前階段：費雷爾與極地環流 (Ani_2)',
+        title: '費雷爾環流與極地環流 (30°–90°)',
+        desc: '中緯度（30°–60°）由熱力間接驅動形成<strong>費雷爾環流</strong>；高緯度（60°–90°）由極區冷重空氣下沉驅動形成<strong>極地環流</strong>。',
+        points: `
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-emerald-500/30">
+            <div class="font-semibold text-emerald-300 mb-1">🌬️ 盛行西風 (30°–60°)</div>
+            <p class="text-slate-300">北半球為西南風、南半球為西北風，在 60° 附近與冷空氣相遇形成<strong>極鋒面</strong>並被迫抬升降雨。</p>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-cyan-500/30">
+            <div class="font-semibold text-cyan-300 mb-1">❄️ 極地東風 (60°–90°)</div>
+            <p class="text-slate-300">兩極冷空氣下沉後向外擴散，受科氏力偏轉成東北（北半球）與東南（南半球）極地東風。</p>
+          </div>
+        `
+      },
+      Ani_3: {
+        code: 'ANI_3',
+        badge: '目前階段：科氏力與風帶 (Ani_3)',
+        title: '科氏力與水平風帶偏轉',
+        desc: '當地球由西向東自轉時，大氣流動會產生視偏力（科氏力）。試著點擊「<strong>科氏力：開啟 / 無自轉對照 (直線)</strong>」即時比較風向變化！',
+        points: `
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-amber-500/30">
+            <div class="font-semibold text-amber-300 mb-1">⚡ 有自轉 vs 無自轉</div>
+            <ul class="list-disc list-inside space-y-1 text-slate-300">
+              <li><strong>無自轉（直線）：</strong>風直接從高壓直線吹向低壓。</li>
+              <li><strong>有自轉（科氏力）：</strong>北半球向右偏、南半球向左偏，形成弧線行星風帶。</li>
+            </ul>
+          </div>
+        `
+      },
+      Ani_4: {
+        code: 'ANI_4',
+        badge: '目前階段：完整全球風帶 (Ani_4)',
+        title: '完整全球風帶與三胞環流整合',
+        desc: '同時呈現真實衛星地球、全部垂直三胞環流剖面、地球自轉方向指標，以及六大行星風帶的動態粒子流。',
+        points: `
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-sky-500/30">
+            <div class="font-semibold text-sky-300 mb-1">🌍 三胞環流總表</div>
+            <ul class="space-y-1.5 text-slate-300">
+              <li><span class="text-amber-300 font-semibold">0°–30°</span> 哈德利環流 → 東北 / 東南信風</li>
+              <li><span class="text-emerald-300 font-semibold">30°–60°</span> 費雷爾環流 → 盛行西風</li>
+              <li><span class="text-cyan-300 font-semibold">60°–90°</span> 極地環流 → 極地東風</li>
+            </ul>
+          </div>
+        `
+      }
+    };
+
+    // ==================== 底層 Canvas：NASA Blue Marble 衛星地球儀 ====================
+    const globeCanvas = document.getElementById('globeCanvas');
+    const gCtx = globeCanvas.getContext('2d');
+    const CX = 430, CY = 290, BASE_R = 205;
+    let R = BASE_R;
+    const NASA_URL = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Blue_Marble_2002.png/3840px-Blue_Marble_2002.png';
+    const earthImg = new Image();
+    earthImg.crossOrigin = 'anonymous';
+    let imgLoaded = false;
+    let imgFailed = false;
+
+    // 離屏畫布快取衛星圖像素，供 3D 球面反投影貼圖使用
+    let texCanvas = null;
+    let texData = null;
+    let texW = 1024;
+    let texH = 512;
+    let renderCanvas = document.createElement('canvas');
+    let renderCtx = renderCanvas.getContext('2d');
+    let renderImgData = null;
+
+    earthImg.onload = () => {
+      imgLoaded = true;
+      try {
+        texCanvas = document.createElement('canvas');
+        texCanvas.width = texW;
+        texCanvas.height = texH;
+        const tCtx = texCanvas.getContext('2d');
+        tCtx.drawImage(earthImg, 0, 0, texW, texH);
+        texData = tCtx.getImageData(0, 0, texW, texH).data;
+      } catch (e) {
+        // 若伺服器未允許 CORS 讀取像素，保留為 null 以自動退回安全渲染
+        texData = null;
+      }
+      drawGlobe();
+    };
+    earthImg.onerror = () => {
+      imgFailed = true;
+      drawGlobe();
+    };
+    earthImg.src = NASA_URL;
+
+    function formatLon(lon) {
+      if (lon === 0) return '0°';
+      return lon < 0 ? `${Math.abs(lon)}°W` : `${lon}°E`;
+    }
+
+    function drawGlobe() {
+      R = BASE_R * zoomLevel;
+      gCtx.clearRect(0, 0, globeCanvas.width, globeCanvas.height);
+
+      // 同步縮放 SVG 環流圖層以保持與地球半徑對齊
+      const svgScene = document.getElementById('scene');
+      if (svgScene) {
+        svgScene.style.transform = `scale(${zoomLevel})`;
+        svgScene.style.transformOrigin = '50% 50%';
+      }
+
+      // 1. 大氣層外藍暈
+      const glow = gCtx.createRadialGradient(CX, CY, R * 0.85, CX, CY, R + 42 * zoomLevel);
+      glow.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
+      glow.addColorStop(0.55, 'rgba(14, 165, 233, 0.14)');
+      glow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      gCtx.fillStyle = glow;
+      gCtx.beginPath();
+      gCtx.arc(CX, CY, R + 42 * zoomLevel, 0, Math.PI * 2);
+      gCtx.fill();
+
+      // 2. 真正的 3D 球面正射反投影渲染 (而非平面裁切遮罩)
+      gCtx.save();
+      gCtx.beginPath();
+      gCtx.arc(CX, CY, R, 0, Math.PI * 2);
+      gCtx.clip();
+
+      if (imgLoaded && !imgFailed && texData) {
+        // 使用較低內部分辨率計算球面像素以維持拖曳 60fps 流暢度
+        const scale = Math.min(1, 220 / Math.max(1, R));
+        const dSize = Math.max(120, Math.round(R * 2 * scale));
+        if (renderCanvas.width !== dSize || renderCanvas.height !== dSize) {
+          renderCanvas.width = dSize;
+          renderCanvas.height = dSize;
+          renderImgData = renderCtx.createImageData(dSize, dSize);
+        }
+
+        const out = renderImgData.data;
+        const half = dSize / 2;
+        const radLon0 = centerLon * Math.PI / 180;
+        const radLat0 = centerLat * Math.PI / 180;
+        const sinLat0 = Math.sin(radLat0);
+        const cosLat0 = Math.cos(radLat0);
+
+        // 光源方向 (左上前方)
+        const lx = -0.35, ly = 0.42, lz = 0.84;
+
+        for (let py = 0; py < dSize; py++) {
+          const y = -(py - half) / half; // -1 (南) ~ +1 (北)
+          const y2 = y * y;
+          for (let px = 0; px < dSize; px++) {
+            const x = (px - half) / half; // -1 (西) ~ +1 (東)
+            const r2 = x * x + y2;
+            const outIdx = (py * dSize + px) * 4;
+            if (r2 > 1.0) {
+              out[outIdx + 3] = 0;
+              continue;
+            }
+            const z = Math.sqrt(1.0 - r2);
+            // 由螢幕球面座標 (x, y, z) 繞中心緯度與經度反算回真實經緯度 (lat, lon)
+            const sinLat = z * sinLat0 + y * cosLat0;
+            const lat = Math.asin(Math.max(-1, Math.min(1, sinLat)));
+            const lon = radLon0 + Math.atan2(x, z * cosLat0 - y * sinLat0);
+
+            // 經緯度對應至 NASA 等距圓柱投影貼圖座標
+            let u = ((lon / Math.PI) + 1) * 0.5;
+            u = u - Math.floor(u);
+            const v = 0.5 - (lat / Math.PI);
+
+            const tx = Math.min(texW - 1, Math.max(0, Math.floor(u * texW)));
+            const ty = Math.min(texH - 1, Math.max(0, Math.floor(v * texH)));
+            const tIdx = (ty * texW + tx) * 4;
+
+            // 3D 球面漫射光影與邊緣大氣暗角 (進一步提高整體亮度)
+            const diff = Math.max(0, x * lx + y * ly + z * lz);
+            const shade = 0.80 + 0.68 * diff;
+            const rim = Math.pow(1.0 - z, 2.2) * 0.36;
+
+            out[outIdx]     = Math.min(255, texData[tIdx]     * shade + rim * 120);
+            out[outIdx + 1] = Math.min(255, texData[tIdx + 1] * shade + rim * 205);
+            out[outIdx + 2] = Math.min(255, texData[tIdx + 2] * shade + rim * 255);
+            out[outIdx + 3] = 255;
+          }
+        }
+        renderCtx.putImageData(renderImgData, 0, 0);
+        gCtx.drawImage(renderCanvas, CX - R, CY - R, R * 2, R * 2);
+      } else {
+        // 載入中或 CORS 受限時的備用球面海洋漸層 + 3D 球面提示
+        const oceanGrad = gCtx.createRadialGradient(CX - R * 0.3, CY - R * 0.3, R * 0.1, CX, CY, R * 1.15);
+        oceanGrad.addColorStop(0, '#0284c7');
+        oceanGrad.addColorStop(0.55, '#1e3a8a');
+        oceanGrad.addColorStop(1, '#091124');
+        gCtx.fillStyle = oceanGrad;
+        gCtx.fillRect(CX - R, CY - R, R * 2, R * 2);
+      }
+
+      // 3. 3D 球面經緯線（隨上下傾斜與左右旋轉即時彎曲，嚴格與風帶共用 project()）
+      gCtx.strokeStyle = 'rgba(186, 230, 253, 0.25)';
+      gCtx.lineWidth = 0.9;
+      // 緯線 (-60, -30, 0, 30, 60)
+      [-60, -30, 0, 30, 60].forEach(latDeg => {
+        gCtx.beginPath();
+        let started = false;
+        for (let lonDeg = -180; lonDeg <= 180; lonDeg += 4) {
+          const pt = project(latDeg, lonDeg - centerLon);
+          if (pt.z > 0) {
+            if (!started) { gCtx.moveTo(pt.x, pt.y); started = true; }
+            else gCtx.lineTo(pt.x, pt.y);
+          } else {
+            started = false;
+          }
+        }
+        gCtx.strokeStyle = latDeg === 0 ? 'rgba(253, 186, 116, 0.65)' : 'rgba(186, 230, 253, 0.24)';
+        gCtx.lineWidth = latDeg === 0 ? 1.8 : 0.95;
+        gCtx.stroke();
+      });
+      // 經線 (隨 centerLon 同步旋轉！)
+      gCtx.strokeStyle = 'rgba(186, 230, 253, 0.2)';
+      gCtx.lineWidth = 0.85;
+      for (let lonDeg = -180; lonDeg < 180; lonDeg += 30) {
+        gCtx.beginPath();
+        let started = false;
+        for (let latDeg = -90; latDeg <= 90; latDeg += 4) {
+          const pt = project(latDeg, lonDeg - centerLon);
+          if (pt.z > 0) {
+            if (!started) { gCtx.moveTo(pt.x, pt.y); started = true; }
+            else gCtx.lineTo(pt.x, pt.y);
+          } else {
+            started = false;
+          }
+        }
+        gCtx.stroke();
+      }
+
+      // 4. 球面內緣立體暗影與大氣反光 (大幅減弱暗影以保持明亮)
+      const innerShadow = gCtx.createRadialGradient(CX - R * 0.25, CY - R * 0.25, R * 0.78, CX, CY, R);
+      innerShadow.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      innerShadow.addColorStop(0.88, 'rgba(2, 6, 23, 0.05)');
+      innerShadow.addColorStop(1, 'rgba(2, 6, 23, 0.18)');
+      gCtx.fillStyle = innerShadow;
+      gCtx.beginPath();
+      gCtx.arc(CX, CY, R, 0, Math.PI * 2);
+      gCtx.fill();
+
+      gCtx.restore();
+
+      // 同步更新外側 SVG 三胞環流圈與所有文字標籤位置 (跟隨地球儀上下傾斜旋轉)
+      updateSvgOverlays();
+    }
+
+    // 動態更新外側環流圈與文字標籤，使其綁定地球儀的 3D 球面座標
+    function updateSvgOverlays() {
+      const tilt = centerLat * Math.PI / 180;
+      const cosTilt = Math.cos(tilt);
+      const sinTilt = Math.sin(tilt);
+
+      // 輔助：將基準 SVG 座標 (x, y) 依地球傾斜角 centerLat 做 3D 投影轉換
+      function projectOuterPoint(latDeg, side, altOffset = 0) {
+        // side: 1 代表右側邊緣 (東側剖面), -1 代表左側邊緣 (西側剖面)
+        const lat = latDeg * Math.PI / 180;
+        const r = BASE_R + altOffset;
+        const y0 = Math.sin(lat) * r;
+        const z0 = 0; // 位於中央子午面剖面
+        const x = CX + side * Math.cos(lat) * r;
+        const y = CY - (y0 * cosTilt - z0 * sinTilt);
+        return { x, y };
+      }
+
+      // 1. 更新 Labels_World (緯度與氣壓帶標籤)
+      const lw = document.getElementById('Labels_World');
+      if (lw) {
+        const lats = [
+          { lat: 90, id: 'lbl-90n', text: '90°N 北極高壓帶 (H · 冷空氣下沉)', align: 'middle', dy: -10 },
+          { lat: 60, id: 'lbl-60n', text: '60°N', sub: '副極地低壓帶 (極鋒面 · L)', align: 'end', dy: 0 },
+          { lat: 30, id: 'lbl-30n', text: '30°N', sub: '副熱帶高壓帶 (H · 下沉)', align: 'end', dy: 0 },
+          { lat: 0,  id: 'lbl-0',   text: '0° 赤道', sub: '低壓帶 (ITCZ · 暖空氣上升)', align: 'end', dy: 0 },
+          { lat: -30,id: 'lbl-30s', text: '30°S', sub: '副熱帶高壓帶 (H · 下沉)', align: 'end', dy: 0 },
+          { lat: -60,id: 'lbl-60s', text: '60°S', sub: '副極地低壓帶 (極鋒面 · L)', align: 'end', dy: 0 },
+          { lat: -90,id: 'lbl-90s', text: '90°S 南極高壓帶 (H · 冷空氣下沉)', align: 'middle', dy: 16 }
+        ];
+        let html = '';
+        lats.forEach(item => {
+          if (item.align === 'middle') {
+            const p = projectOuterPoint(item.lat, 1, 38);
+            html += `<text x="${CX}" y="${(p.y + item.dy).toFixed(1)}" fill="#93c5fd" text-anchor="middle">${item.text}</text>`;
+          } else {
+            const p = projectOuterPoint(item.lat, -1, 68);
+            const color = item.lat === 0 ? '#fdba74' : (Math.abs(item.lat) === 30 ? '#fde68a' : '#93c5fd');
+            const subColor = item.lat === 0 ? '#f97316' : (Math.abs(item.lat) === 30 ? '#fbbf24' : '#60a5fa');
+            html += `<text x="${(p.x - 6).toFixed(1)}" y="${(p.y - 2).toFixed(1)}" fill="${color}" text-anchor="end">${item.text}</text>`;
+            html += `<text x="${(p.x - 6).toFixed(1)}" y="${(p.y + 13).toFixed(1)}" fill="${subColor}" font-size="10" text-anchor="end">${item.sub}</text>`;
+          }
+        });
+        lw.innerHTML = html;
+      }
+
+      // 2. 更新球面中央風帶標籤 (LabelsA1, A2, A3) 跟著中心緯度上下移動
+      const placeBandBadge = (groupEl, latDeg, w, h, stroke, fill, text) => {
+        if (!groupEl) return;
+        const p = project(latDeg, 0);
+        // 由於 SVG 已 scale(zoomLevel)，此處轉回基準 viewBox 座標
+        const vx = CX + (p.x - CX) / zoomLevel;
+        const vy = CY + (p.y - CY) / zoomLevel;
+        const vis = p.z > -0.1 ? 1 : 0.15;
+        return `<g opacity="${vis}">
+          <rect x="${(vx - w / 2).toFixed(1)}" y="${(vy - h / 2).toFixed(1)}" width="${w}" height="${h}" rx="6" fill="#020617" fill-opacity="0.80" stroke="${stroke}" stroke-width="1" />
+          <text x="${vx.toFixed(1)}" y="${(vy + 4).toFixed(1)}" fill="${fill}" text-anchor="middle">${text}</text>
+        </g>`;
+      };
+
+      const a1 = document.getElementById('LabelsA1');
+      if (a1) {
+        const prN = projectOuterPoint(15, 1, 68);
+        const prS = projectOuterPoint(-15, 1, 68);
+        a1.innerHTML =
+          placeBandBadge(a1, 15, 128, 20, '#fbbf24', '#fde68a', '東北信風 (NE Trades)') +
+          placeBandBadge(a1, -15, 128, 20, '#fbbf24', '#fde68a', '東南信風 (SE Trades)') +
+          `<text x="${prN.x.toFixed(1)}" y="${prN.y.toFixed(1)}" fill="#fdba74" font-size="11">哈德利環流</text>` +
+          `<text x="${prN.x.toFixed(1)}" y="${(prN.y + 14).toFixed(1)}" fill="#f97316" font-size="9.5" font-weight="500">Hadley Cell</text>` +
+          `<text x="${prS.x.toFixed(1)}" y="${prS.y.toFixed(1)}" fill="#fdba74" font-size="11">哈德利環流</text>` +
+          `<text x="${prS.x.toFixed(1)}" y="${(prS.y + 14).toFixed(1)}" fill="#f97316" font-size="9.5" font-weight="500">Hadley Cell</text>`;
+      }
+
+      const a2 = document.getElementById('LabelsA2');
+      if (a2) {
+        const prN = projectOuterPoint(45, 1, 68);
+        const prS = projectOuterPoint(-45, 1, 68);
+        a2.innerHTML =
+          placeBandBadge(a2, 45, 136, 20, '#34d399', '#6ee7b7', '盛行西風 (Westerlies)') +
+          placeBandBadge(a2, -45, 136, 20, '#34d399', '#6ee7b7', '盛行西風 (Westerlies)') +
+          `<text x="${prN.x.toFixed(1)}" y="${prN.y.toFixed(1)}" fill="#6ee7b7" font-size="11">費雷爾環流</text>` +
+          `<text x="${prN.x.toFixed(1)}" y="${(prN.y + 14).toFixed(1)}" fill="#34d399" font-size="9.5" font-weight="500">Ferrel Cell</text>` +
+          `<text x="${prS.x.toFixed(1)}" y="${prS.y.toFixed(1)}" fill="#6ee7b7" font-size="11">費雷爾環流</text>` +
+          `<text x="${prS.x.toFixed(1)}" y="${(prS.y + 14).toFixed(1)}" fill="#34d399" font-size="9.5" font-weight="500">Ferrel Cell</text>`;
+      }
+
+      const a3 = document.getElementById('LabelsA3');
+      if (a3) {
+        const prN = projectOuterPoint(75, 1, 66);
+        const prS = projectOuterPoint(-75, 1, 66);
+        a3.innerHTML =
+          placeBandBadge(a3, 73, 116, 19, '#67e8f9', '#a5f3fc', '極地東風 (Easterlies)') +
+          placeBandBadge(a3, -73, 116, 19, '#67e8f9', '#a5f3fc', '極地東風 (Easterlies)') +
+          `<text x="${prN.x.toFixed(1)}" y="${prN.y.toFixed(1)}" fill="#93c5fd" font-size="10.5">極地環流 (Polar Cell)</text>` +
+          `<text x="${prS.x.toFixed(1)}" y="${prS.y.toFixed(1)}" fill="#93c5fd" font-size="10.5">極地環流 (Polar Cell)</text>`;
+      }
+
+      const a4 = document.getElementById('LabelsA4');
+      if (a4) {
+        const eq = projectOuterPoint(0, 1, 56);
+        const hN = projectOuterPoint(30, 1, 46);
+        const hS = projectOuterPoint(-30, 1, 46);
+        a4.innerHTML =
+          `<text x="${eq.x.toFixed(1)}" y="${(eq.y + 4).toFixed(1)}" fill="#fdba74">ITCZ 對流上升</text>` +
+          `<text x="${hN.x.toFixed(1)}" y="${(hN.y + 4).toFixed(1)}" fill="#bae6fd">冷乾下沉</text>` +
+          `<text x="${hS.x.toFixed(1)}" y="${(hS.y + 4).toFixed(1)}" fill="#bae6fd">冷乾下沉</text>`;
+      }
+
+      // 3. 更新地球自轉方向指標 (RotationIndicator) 貼合赤道
+      const rot = document.getElementById('RotationIndicator');
+      if (rot) {
+        const pL = projectOuterPoint(0, -1, -45);
+        const pR = projectOuterPoint(0, 1, -45);
+        const pC = project(-6, 0);
+        const vy = CY + (pC.y - CY) / zoomLevel;
+        rot.innerHTML =
+          `<path d="M ${pL.x.toFixed(1)} ${pL.y.toFixed(1)} Q ${CX} ${(vy + 22).toFixed(1)} ${pR.x.toFixed(1)} ${pR.y.toFixed(1)}" stroke="#fde047" stroke-width="2.4" stroke-dasharray="6 5" marker-end="url(#arrowYellow)" opacity="0.85" />` +
+          `<rect x="${CX - 52}" y="${(vy + 4).toFixed(1)}" width="104" height="19" rx="6" fill="#020617" fill-opacity="0.82" stroke="#fde047" stroke-width="0.9" />` +
+          `<text x="${CX}" y="${(vy + 17).toFixed(1)}" fill="#fef08a" font-size="10.5" font-weight="700" text-anchor="middle">地球自轉 (西 → 東)</text>`;
+      }
+
+      // 4. 外側垂直三胞環流圈 (Hadley, Ferrel, Polar) 整體隨 centerLat 垂直縮放貼合球面
+      const scaleY = Math.max(0.28, Math.abs(cosTilt));
+      const flipY = cosTilt >= 0 ? 1 : -1;
+      const cellTransform = `translate(${CX}, ${CY}) scale(1, ${(scaleY * flipY).toFixed(4)}) translate(${-CX}, ${-CY})`;
+      ['CellHadley', 'CellFerrel', 'CellPolar'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.setAttribute('transform', cellTransform);
+      });
+    }
+
+    // 球面正射投影（支援上下傾斜 centerLat 與縮放半徑 R）
+    function project(latDeg, lonDeg) {
+      const lat = latDeg * Math.PI / 180;
+      const lon = lonDeg * Math.PI / 180;
+      const tilt = centerLat * Math.PI / 180;
+      const cosLat = Math.cos(lat);
+      const sinLat = Math.sin(lat);
+      const cosLon = Math.cos(lon);
+      const sinLon = Math.sin(lon);
+      const cosTilt = Math.cos(tilt);
+      const sinTilt = Math.sin(tilt);
+
+      const x0 = cosLat * sinLon;
+      const y0 = sinLat;
+      const z0 = cosLat * cosLon;
+
+      const y1 = y0 * cosTilt - z0 * sinTilt;
+      const z1 = y0 * sinTilt + z0 * cosTilt;
+
+      const x = CX + (R - 2) * x0;
+      const y = CY - (R - 2) * y1;
+      return { x, y, z: z1 };
+    }
+
+    // ==================== 階段切換邏輯 ====================
+    function goToStage(stage) {
+      currentStage = stage;
+      const data = stageData[stage] || stageData.init;
+
+      // 更新說明面板與狀態標籤
+      document.getElementById('stage-badge').textContent = data.badge;
+      document.getElementById('info-code').textContent = data.code;
+      document.getElementById('info-title').textContent = data.title;
+      document.getElementById('info-desc').innerHTML = data.desc;
+      document.getElementById('info-points').innerHTML = data.points;
+
+      // 更新按鈕 active 狀態
+      document.querySelectorAll('.stage-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.stage === stage);
+      });
+
+      // 控制 SVG 圖層顯示與高亮
+      const setLayerState = (id, state) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('wind-hidden', 'wind-dimmed', 'wind-visible');
+        el.classList.add(state);
+      };
+
+      if (stage === 'init') {
+        setLayerState('CellHadley', 'wind-visible');
+        setLayerState('CellFerrel', 'wind-visible');
+        setLayerState('CellPolar', 'wind-visible');
+        setLayerState('LabelsA1', 'wind-visible');
+        setLayerState('LabelsA2', 'wind-visible');
+        setLayerState('LabelsA3', 'wind-visible');
+        setLayerState('LabelsA4', 'wind-visible');
+        setLayerState('RotationIndicator', 'wind-hidden');
+      } else if (stage === 'Ani_1') {
+        setLayerState('CellHadley', 'wind-visible');
+        setLayerState('CellFerrel', 'wind-dimmed');
+        setLayerState('CellPolar', 'wind-dimmed');
+        setLayerState('LabelsA1', 'wind-visible');
+        setLayerState('LabelsA2', 'wind-hidden');
+        setLayerState('LabelsA3', 'wind-hidden');
+        setLayerState('LabelsA4', 'wind-visible');
+        setLayerState('RotationIndicator', 'wind-hidden');
+      } else if (stage === 'Ani_2') {
+        setLayerState('CellHadley', 'wind-dimmed');
+        setLayerState('CellFerrel', 'wind-visible');
+        setLayerState('CellPolar', 'wind-visible');
+        setLayerState('LabelsA1', 'wind-hidden');
+        setLayerState('LabelsA2', 'wind-visible');
+        setLayerState('LabelsA3', 'wind-visible');
+        setLayerState('LabelsA4', 'wind-hidden');
+        setLayerState('RotationIndicator', 'wind-hidden');
+      } else if (stage === 'Ani_3') {
+        setLayerState('CellHadley', 'wind-dimmed');
+        setLayerState('CellFerrel', 'wind-dimmed');
+        setLayerState('CellPolar', 'wind-dimmed');
+        setLayerState('LabelsA1', 'wind-visible');
+        setLayerState('LabelsA2', 'wind-visible');
+        setLayerState('LabelsA3', 'wind-visible');
+        setLayerState('LabelsA4', 'wind-hidden');
+        setLayerState('RotationIndicator', 'wind-visible');
+      } else if (stage === 'Ani_4') {
+        setLayerState('CellHadley', 'wind-visible');
+        setLayerState('CellFerrel', 'wind-visible');
+        setLayerState('CellPolar', 'wind-visible');
+        setLayerState('LabelsA1', 'wind-visible');
+        setLayerState('LabelsA2', 'wind-visible');
+        setLayerState('LabelsA3', 'wind-visible');
+        setLayerState('LabelsA4', 'wind-visible');
+        setLayerState('RotationIndicator', 'wind-visible');
+      }
+    }
+
+    // ==================== 頂層 Canvas：地面風向粒子流與動態弧形箭頭 ====================
+    const windCanvas = document.getElementById('windCanvas');
+    const wCtx = windCanvas.getContext('2d');
+
+    // 六大行星風帶定義
+    const windBands = [
+      // 北半球東北信風 (30°N -> 0°)
+      { stage: 'Ani_1', latStart: 29, latEnd: 2,   dir: -1, turnStrength: 1.0,  color: '#fbbf24', rgb: '251, 191, 36', speed: 0.95, arrowCount: 5, rows: [0.18, 0.52, 0.85] },
+      // 南半球東南信風 (30°S -> 0°)
+      { stage: 'Ani_1', latStart: -29, latEnd: -2, dir: -1, turnStrength: 1.0,  color: '#fbbf24', rgb: '251, 191, 36', speed: 0.95, arrowCount: 5, rows: [0.18, 0.52, 0.85] },
+      // 北半球盛行西風 (30°N -> 60°N)
+      { stage: 'Ani_2', latStart: 31, latEnd: 58,  dir: 1,  turnStrength: 1.45, color: '#34d399', rgb: '52, 211, 153', speed: 1.15, arrowCount: 5, rows: [0.2, 0.55, 0.88] },
+      // 南半球盛行西風 (30°S -> 60°S)
+      { stage: 'Ani_2', latStart: -31, latEnd: -58,dir: 1,  turnStrength: 1.45, color: '#34d399', rgb: '52, 211, 153', speed: 1.15, arrowCount: 5, rows: [0.2, 0.55, 0.88] },
+      // 北半球極地東風 (90°N -> 60°N)
+      { stage: 'Ani_2', latStart: 86, latEnd: 62,  dir: -1, turnStrength: 1.85, color: '#67e8f9', rgb: '103, 232, 249', speed: 0.85, arrowCount: 4, rows: [0.28, 0.72] },
+      // 南半球極地東風 (90°S -> 60°S)
+      { stage: 'Ani_2', latStart: -86, latEnd: -62,dir: -1, turnStrength: 1.85, color: '#67e8f9', rgb: '103, 232, 249', speed: 0.85, arrowCount: 4, rows: [0.28, 0.72] }
+    ];
+
+    // 計算隨緯度遞增的科氏力偏轉角度 (sin²(|lat|))
+    function calcCoriolisDeflection(band, t) {
+      if (!coriolisEnabled) return 0;
+      const lat = band.latStart + (band.latEnd - band.latStart) * t;
+      const sinLat = Math.sin(Math.abs(lat) * Math.PI / 180);
+      return band.dir * band.turnStrength * (10 + 36 * sinLat * sinLat) * Math.pow(t, 1.15);
+    }
+
+    // 1. 低干擾微風粒子流 (Particles) - 綁定真實地球經度 (-180° ~ 180°)
+    const particles = [];
+    windBands.forEach(band => {
+      for (let i = 0; i < 36; i++) {
+        particles.push({
+          band,
+          t: Math.random(),
+          worldLon: (Math.random() - 0.5) * 360,
+          speedVar: 0.75 + Math.random() * 0.48,
+          trail: []
+        });
+      }
+    });
+
+    // 2. 精緻動態弧形風向箭頭 (Curved Vector Arrows) - 均勻分布並綁定全球 360° 經度
+    const curvedArrows = [];
+    windBands.forEach(band => {
+      const globalCount = band.arrowCount * 2;
+      band.rows.forEach((tOffset, rowIdx) => {
+        for (let i = 0; i < globalCount; i++) {
+          const worldLon = -180 + (i / globalCount) * 360 + (rowIdx % 2 === 0 ? 0 : 360 / (globalCount * 2));
+          curvedArrows.push({
+            band,
+            worldLon,
+            phase: (tOffset + i * 0.13) % 1
+          });
+        }
+      });
+    });
+
+    let globalTime = 0;
+
+    function animateParticles() {
+      wCtx.clearRect(0, 0, windCanvas.width, windCanvas.height);
+
+      if (isPlaying) {
+        globalTime += 0.0045 * speedMult;
+      }
+
+      wCtx.save();
+      wCtx.beginPath();
+      wCtx.arc(CX, CY, R - 2, 0, Math.PI * 2);
+      wCtx.clip();
+
+      // --- 第一層：底層細膩微風粒子流 (隨地球儀 3D 旋轉) ---
+      particles.forEach(p => {
+        const b = p.band;
+        const isHighlighted = (currentStage === 'init' || currentStage === 'Ani_3' || currentStage === 'Ani_4' || currentStage === b.stage);
+        const alphaScale = isHighlighted ? 0.52 : 0.09;
+
+        if (isPlaying) {
+          p.t += 0.006 * b.speed * p.speedVar * speedMult;
+          if (p.t > 1) {
+            p.t = 0;
+            p.worldLon = (Math.random() - 0.5) * 360;
+            p.trail = [];
+          }
+        }
+
+        const lat = b.latStart + (b.latEnd - b.latStart) * p.t;
+        const deflection = calcCoriolisDeflection(b, p.t);
+        const relLon = p.worldLon - centerLon + deflection;
+        const pt = project(lat, relLon);
+
+        // 只繪製位於球體正面 (z > 0) 的粒子
+        if (pt.z <= 0) {
+          p.trail = [];
+          return;
+        }
+
+        if (isPlaying) {
+          p.trail.push({ lat, worldLon: p.worldLon, defl: deflection });
+          if (p.trail.length > 9) p.trail.shift();
+        }
+
+        if (p.trail.length >= 2) {
+          const fade = Math.sin(p.t * Math.PI);
+          const edgeFade = Math.max(0.15, Math.pow(Math.max(0, pt.z), 0.75));
+          wCtx.beginPath();
+          let started = false;
+          for (let i = 0; i < p.trail.length; i++) {
+            const tr = p.trail[i];
+            const tPt = project(tr.lat, tr.worldLon - centerLon + tr.defl);
+            if (tPt.z > 0) {
+              if (!started) {
+                wCtx.moveTo(tPt.x, tPt.y);
+                started = true;
+              } else {
+                wCtx.lineTo(tPt.x, tPt.y);
+              }
+            } else {
+              started = false;
+            }
+          }
+          wCtx.strokeStyle = b.color;
+          wCtx.globalAlpha = fade * edgeFade * alphaScale;
+          wCtx.lineWidth = isHighlighted ? 1.4 : 0.9;
+          wCtx.lineCap = 'round';
+          wCtx.stroke();
+        }
+      });
+
+      // --- 第二層：精緻動態弧形風向箭頭 (隨地球儀 3D 旋轉) ---
+      curvedArrows.forEach(a => {
+        const b = a.band;
+        const isHighlighted = (currentStage === 'init' || currentStage === 'Ani_3' || currentStage === 'Ani_4' || currentStage === b.stage);
+        const stageAlpha = isHighlighted ? 1.0 : 0.14;
+
+        // 箭頭沿著風向弧線平滑循環滑動
+        const tHead = (a.phase + globalTime * b.speed) % 1;
+        const arcLen = 0.34;
+        const tTail = Math.max(0.02, tHead - arcLen);
+
+        // 淡入淡出曲線
+        const lifeFade = Math.sin(tHead * Math.PI);
+        if (lifeFade < 0.06) return;
+
+        // 沿著弧線取樣多個點，並將經度減去 centerLon 以綁定地球表面
+        const segs = 12;
+        const pts = [];
+        for (let i = 0; i <= segs; i++) {
+          const t = tTail + (tHead - tTail) * (i / segs);
+          const lat = b.latStart + (b.latEnd - b.latStart) * t;
+          const defl = calcCoriolisDeflection(b, t);
+          pts.push(project(lat, a.worldLon - centerLon + defl));
+        }
+
+        const tailPt = pts[0];
+        const headPt = pts[pts.length - 1];
+        const prevPt = pts[pts.length - 2];
+
+        // 僅繪製位於球體正面的箭頭，並依深度自然衰減
+        if (headPt.z <= 0.02) return;
+        const depth = Math.max(0, headPt.z);
+        const edgeFade = Math.pow(depth, 0.85);
+        const alpha = lifeFade * edgeFade * stageAlpha;
+        // 建立從尾端透明到前端飽和的漸層 (避免尾端與前端重疊時出現錯誤)
+        const dist = Math.hypot(headPt.x - tailPt.x, headPt.y - tailPt.y);
+        if (dist < 1) return;
+        const grad = wCtx.createLinearGradient(tailPt.x, tailPt.y, headPt.x, headPt.y);
+        grad.addColorStop(0, `rgba(${b.rgb}, 0)`);
+        grad.addColorStop(0.45, `rgba(${b.rgb}, ${(alpha * 0.65).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${b.rgb}, ${(alpha * 1.0).toFixed(3)})`);
+
+        wCtx.save();
+        if (isHighlighted) {
+          wCtx.shadowColor = b.color;
+          wCtx.shadowBlur = 7 * depth;
+        }
+        wCtx.beginPath();
+        let started = false;
+        for (let i = 0; i < pts.length; i++) {
+          if (pts[i].z > 0) {
+            if (!started) {
+              wCtx.moveTo(pts[i].x, pts[i].y);
+              started = true;
+            } else {
+              wCtx.lineTo(pts[i].x, pts[i].y);
+            }
+          } else {
+            started = false;
+          }
+        }
+        wCtx.strokeStyle = grad;
+        wCtx.lineWidth = (isHighlighted ? 4.8 : 2.2) * (0.72 + 0.28 * depth);
+        wCtx.lineCap = 'round';
+        wCtx.stroke();
+
+        // 繪製放大且更明顯的實心三角形箭頭
+        const angle = Math.atan2(headPt.y - prevPt.y, headPt.x - prevPt.x);
+        const size = (isHighlighted ? 14.5 : 7.5) * (0.72 + 0.28 * depth);
+        const wing = 0.52;
+
+        wCtx.fillStyle = `rgba(${b.rgb}, ${(alpha * 1.0).toFixed(3)})`;
+        wCtx.beginPath();
+        wCtx.moveTo(headPt.x + Math.cos(angle) * (size * 0.35), headPt.y + Math.sin(angle) * (size * 0.35));
+        wCtx.lineTo(headPt.x - size * Math.cos(angle - wing), headPt.y - size * Math.sin(angle - wing));
+        wCtx.lineTo(headPt.x - size * 0.55 * Math.cos(angle), headPt.y - size * 0.55 * Math.sin(angle));
+        wCtx.lineTo(headPt.x - size * Math.cos(angle + wing), headPt.y - size * Math.sin(angle + wing));
+        wCtx.closePath();
+        wCtx.fill();
+
+        wCtx.restore();
+      });
+
+      wCtx.restore();
+      wCtx.globalAlpha = 1;
+      requestAnimationFrame(animateParticles);
+    }
+
+    // ==================== 事件綁定 ====================
+    const lonSlider = document.getElementById('lon-slider');
+    const lonVal = document.getElementById('lon-val');
+    const zoomVal = document.getElementById('zoom-val');
+    const btnAtlantic = document.getElementById('btn-view-atlantic');
+    const btnPacific = document.getElementById('btn-view-pacific');
+
+    function setZoom(nextZoom) {
+      zoomLevel = Math.min(2.4, Math.max(0.7, nextZoom));
+      zoomVal.textContent = Math.round(zoomLevel * 100) + '%';
+      particles.forEach(p => { p.trail = []; });
+      drawGlobe();
+    }
+
+    document.getElementById('btn-zoom-in').addEventListener('click', () => setZoom(zoomLevel + 0.15));
+    document.getElementById('btn-zoom-out').addEventListener('click', () => setZoom(zoomLevel - 0.15));
+    document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+      centerLat = 0;
+      setLon(-20);
+      setZoom(1.0);
+    });
+
+    function setLon(val) {
+      centerLon = val;
+      lonSlider.value = val;
+      lonVal.textContent = formatLon(val);
+      drawGlobe();
+    }
+
+    // 經度滑桿與預設視角按鈕
+    lonSlider.addEventListener('input', (e) => {
+      setLon(parseInt(e.target.value, 10));
+    });
+    btnAtlantic.addEventListener('click', () => {
+      centerLat = 0;
+      setLon(-20);
+    });
+    btnPacific.addEventListener('click', () => {
+      centerLat = 15;
+      setLon(140);
+    });
+
+    // ==================== 滑鼠 / 觸控上下左右拖曳旋轉地球儀 & 滾輪縮放 ====================
+    const dragArea = document.getElementById('globe-drag-area');
+    let isDraggingGlobe = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragStartLon = centerLon;
+    let dragStartLat = centerLat;
+    let globeRafId = null;
+
+    function scheduleDrawGlobe() {
+      if (globeRafId !== null) return;
+      globeRafId = requestAnimationFrame(() => {
+        globeRafId = null;
+        drawGlobe();
+      });
+    }
+
+    function startDrag(clientX, clientY) {
+      isDraggingGlobe = true;
+      dragStartX = clientX;
+      dragStartY = clientY;
+      dragStartLon = centerLon;
+      dragStartLat = centerLat;
+    }
+
+    function moveDrag(clientX, clientY) {
+      if (!isDraggingGlobe) return;
+      const dx = clientX - dragStartX;
+      const dy = clientY - dragStartY;
+      let nextLon = Math.round(dragStartLon - dx * 0.45);
+      // 經度循環於 -180° ~ 180°
+      while (nextLon > 180) nextLon -= 360;
+      while (nextLon < -180) nextLon += 360;
+      // 緯度限制於 -75° ~ 75°
+      const nextLat = Math.max(-75, Math.min(75, Math.round(dragStartLat + dy * 0.45)));
+      if (nextLon !== centerLon || nextLat !== centerLat) {
+        centerLat = nextLat;
+        setLon(nextLon);
+      }
+    }
+
+    function endDrag() {
+      isDraggingGlobe = false;
+    }
+
+    // 滑鼠拖曳事件
+    dragArea.addEventListener('mousedown', (e) => {
+      startDrag(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (isDraggingGlobe) moveDrag(e.clientX, e.clientY);
+    });
+    window.addEventListener('mouseup', () => {
+      if (isDraggingGlobe) endDrag();
+    });
+
+    // 滑鼠滾輪縮放 (Zoom In / Zoom Out)
+    dragArea.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.12 : -0.12;
+      setZoom(zoomLevel + delta);
+    }, { passive: false });
+
+    // 觸控事件 (支援手機/平板：單指旋轉、雙指捏合縮放 Pinch-to-Zoom)
+    let isPinching = false;
+    let pinchStartDist = 0;
+    let pinchStartZoom = zoomLevel;
+
+    function getTouchDist(touches) {
+      const dx = touches[0].clientX - touches[1].clientX;
+      const dy = touches[0].clientY - touches[1].clientY;
+      return Math.hypot(dx, dy);
+    }
+
+    dragArea.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        isPinching = false;
+        startDrag(e.touches[0].clientX, e.touches[0].clientY);
+      } else if (e.touches.length === 2) {
+        isDraggingGlobe = false;
+        isPinching = true;
+        pinchStartDist = getTouchDist(e.touches);
+        pinchStartZoom = zoomLevel;
+      }
+    }, { passive: false });
+
+    window.addEventListener('touchmove', (e) => {
+      if (isPinching && e.touches.length === 2) {
+        e.preventDefault();
+        const dist = getTouchDist(e.touches);
+        if (pinchStartDist > 0) {
+          setZoom(pinchStartZoom * (dist / pinchStartDist));
+        }
+      } else if (isDraggingGlobe && e.touches.length === 1) {
+        e.preventDefault();
+        moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: false });
+
+    window.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) {
+        isPinching = false;
+      }
+      if (e.touches.length === 1) {
+        startDrag(e.touches[0].clientX, e.touches[0].clientY);
+      } else if (e.touches.length === 0) {
+        endDrag();
+      }
+    });
+
+    document.querySelectorAll('.stage-btn').forEach(btn => {
+      btn.addEventListener('click', () => goToStage(btn.dataset.stage));
+    });
+
+    document.getElementById('btn-prev').addEventListener('click', () => {
+      const idx = stages.indexOf(currentStage);
+      goToStage(stages[(idx - 1 + stages.length) % stages.length]);
+    });
+    document.getElementById('btn-next').addEventListener('click', () => {
+      const idx = stages.indexOf(currentStage);
+      goToStage(stages[(idx + 1) % stages.length]);
+    });
+
+    // 科氏力偏轉 / 假想無自轉對照開關
+    const btnCoriolis = document.getElementById('btn-coriolis');
+    btnCoriolis.addEventListener('click', () => {
+      coriolisEnabled = !coriolisEnabled;
+      particles.forEach(p => { p.trail = []; });
+
+      const textEl = document.getElementById('coriolis-text');
+      const dotEl = document.getElementById('coriolis-dot');
+      const badgeEl = document.getElementById('coriolis-badge');
+
+      if (coriolisEnabled) {
+        textEl.textContent = '科氏力：開啟';
+        badgeEl.textContent = '科氏力：開啟';
+        badgeEl.className = 'px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[10px] font-medium';
+        btnCoriolis.className = 'px-3 py-1.5 rounded-lg border border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer';
+        dotEl.className = 'w-2 h-2 rounded-full bg-amber-400';
+      } else {
+        textEl.textContent = '無自轉對照 (直線)';
+        badgeEl.textContent = '無科氏力偏轉：風向直吹低壓';
+        badgeEl.className = 'px-2 py-0.5 rounded-full bg-slate-700/60 border border-slate-500/40 text-slate-300 text-[10px] font-medium';
+        btnCoriolis.className = 'px-3 py-1.5 rounded-lg border border-slate-600 bg-slate-800/80 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer';
+        dotEl.className = 'w-2 h-2 rounded-full bg-slate-400';
+      }
+    });
+
+    // 標籤開關 (LabelsOnOff)
+    const btnLabels = document.getElementById('btn-labels-toggle');
+    btnLabels.addEventListener('click', () => {
+      labelsVisible = !labelsVisible;
+      document.querySelectorAll('.label-layer').forEach(el => {
+        el.classList.toggle('label-hidden', !labelsVisible);
+      });
+      const textEl = document.getElementById('label-toggle-text');
+      const dotEl = document.getElementById('label-dot');
+      if (labelsVisible) {
+        textEl.textContent = '標籤顯示：開 (L_On)';
+        btnLabels.className = 'px-3.5 py-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 text-xs font-semibold flex items-center gap-2 transition cursor-pointer';
+        dotEl.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      } else {
+        textEl.textContent = '標籤顯示：關 (L_Off)';
+        btnLabels.className = 'px-3.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800/80 text-slate-400 hover:text-slate-200 text-xs font-semibold flex items-center gap-2 transition cursor-pointer';
+        dotEl.className = 'w-2 h-2 rounded-full bg-slate-500';
+      }
+    });
+
+    // 播放 / 暫停
+    document.getElementById('btn-play-pause').addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      document.documentElement.style.setProperty('--anim-state', isPlaying ? 'running' : 'paused');
+      document.getElementById('play-icon').textContent = isPlaying ? '⏸' : '▶';
+      document.getElementById('play-text').textContent = isPlaying ? '暫停動畫' : '繼續播放';
+    });
+
+    // 流速滑桿
+    document.getElementById('speed-slider').addEventListener('input', (e) => {
+      speedMult = parseFloat(e.target.value);
+      document.documentElement.style.setProperty('--wind-speed-mult', speedMult);
+      document.getElementById('speed-val').textContent = speedMult.toFixed(1) + 'x';
+    });
+
+    // Modal 開關
+    document.getElementById('btn-licence').addEventListener('click', () => {
+      document.getElementById('modal-licence').classList.remove('hidden');
+    });
+    document.getElementById('btn-credits').addEventListener('click', () => {
+      document.getElementById('modal-credits').classList.remove('hidden');
+    });
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById(btn.dataset.close).classList.add('hidden');
+      });
+    });
+
+    // 隱藏彩蛋：按住 Shift 顯示 E_version
+    const eVersion = document.getElementById('E_version');
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Shift') eVersion.classList.remove('hidden');
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Shift') eVersion.classList.add('hidden');
+    });
+
+    // 初始化
+    drawGlobe();
+    goToStage('init');
+    requestAnimationFrame(animateParticles);
+  </script>
+</body>
+</html>
